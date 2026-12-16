@@ -239,4 +239,5 @@ Demo credentials created by `npm run seed`:
 - **Docker Compose Runtime Not Executed Locally:** `docker compose config --quiet` passed, but the local Windows Docker Desktop engine was not running during verification, so live multi-container startup via `docker compose up` was not run here (end-to-end verification ran against local MongoDB 8.0 + FastAPI + Express + Vite).
 - **Interactive Headless/Desktop Browser & Camera Hardware:** Chrome DevTools remote debugging was not active in this environment, so live Chrome DOM rendering at `375px` mobile width and physical `getUserMedia` webcam hardware streams were not interactively exercised in a browser (the 6-step API/Vite-proxy walkthrough, `vite build`, and all API/AI tests passed).
 #   R O A D R A K S H A K 2  
+ #   R O A D R A K S H A K - A I  
  
