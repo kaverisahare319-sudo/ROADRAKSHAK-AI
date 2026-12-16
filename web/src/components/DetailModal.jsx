@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { getMediaUrl } from '../api/client.js';
 import { fetchReportDetail, updateReportStatus, verifyRepair } from '../api/endpoints.js';
-import { useAuth } from '../hooks/useAuth.jsx';
 import { formatCoords, formatTimestamp, parseBreakdownTerms } from '../lib/formatters.js';
 import {
   getUrgencyMeta,
@@ -25,7 +24,6 @@ import EngineBadge from './EngineBadge.jsx';
 import UrgencyBadge from './UrgencyBadge.jsx';
 
 export default function DetailModal({ reportId, onClose, onUpdated }) {
-  const { user } = useAuth();
   const dialogRef = useRef(null);
   const closeBtnRef = useRef(null);
 
@@ -554,97 +552,95 @@ export default function DetailModal({ reportId, onClose, onUpdated }) {
               )}
 
               {/* Authority controls */}
-              {user?.role === 'authority' && (
-                <div className="space-y-3 border-t border-border pt-3">
-                  <form
-                    onSubmit={handleStatusSave}
-                    className="rounded-xl border border-border bg-surface p-3.5"
-                  >
-                    <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink">
-                      <CheckCircle2 className="h-4 w-4 text-blue-600" /> Update Status (Authority)
-                    </h4>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <select
-                        aria-label="New hazard status"
-                        value={nextStatus}
-                        onChange={(e) => setNextStatus(e.target.value)}
-                        className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
-                      >
-                        {STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        value={statusNote}
-                        onChange={(e) => setStatusNote(e.target.value)}
-                        placeholder="Optional crew note..."
-                        className="min-w-0 flex-1 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
-                      />
-                      <button
-                        type="submit"
-                        disabled={updating}
-                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
-                      >
-                        {updating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Save
-                      </button>
-                    </div>
-                    {updateError && (
-                      <p className="mt-2 flex items-center gap-1 text-xs text-red-600">
-                        <AlertTriangle className="h-3.5 w-3.5" /> {updateError}
-                      </p>
-                    )}
-                  </form>
-
-                  <form
-                    onSubmit={handleVerifyRepair}
-                    className="space-y-2 rounded-xl border border-border bg-surface p-3.5 text-xs"
-                  >
-                    <h4 className="font-bold uppercase tracking-wide text-ink">
-                      Verify Repair with After-Photo (SSIM)
-                    </h4>
+              <div className="space-y-3 border-t border-border pt-3">
+                <form
+                  onSubmit={handleStatusSave}
+                  className="rounded-xl border border-border bg-surface p-3.5"
+                >
+                  <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink">
+                    <CheckCircle2 className="h-4 w-4 text-blue-600" /> Update Status (Authority)
+                  </h4>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <select
+                      aria-label="New hazard status"
+                      value={nextStatus}
+                      onChange={(e) => setNextStatus(e.target.value)}
+                      className="rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      {STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
                     <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => setAfterFile(e.target.files?.[0] || null)}
-                      className="block w-full text-xs text-muted file:mr-2 file:rounded-lg file:border-0 file:bg-panel file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
+                      type="text"
+                      value={statusNote}
+                      onChange={(e) => setStatusNote(e.target.value)}
+                      placeholder="Optional crew note..."
+                      className="min-w-0 flex-1 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
                     />
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <button
+                      type="submit"
+                      disabled={updating}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {updating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Save
+                    </button>
+                  </div>
+                  {updateError && (
+                    <p className="mt-2 flex items-center gap-1 text-xs text-red-600">
+                      <AlertTriangle className="h-3.5 w-3.5" /> {updateError}
+                    </p>
+                  )}
+                </form>
+
+                <form
+                  onSubmit={handleVerifyRepair}
+                  className="space-y-2 rounded-xl border border-border bg-surface p-3.5 text-xs"
+                >
+                  <h4 className="font-bold uppercase tracking-wide text-ink">
+                    Verify Repair with After-Photo (SSIM)
+                  </h4>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setAfterFile(e.target.files?.[0] || null)}
+                    className="block w-full text-xs text-muted file:mr-2 file:rounded-lg file:border-0 file:bg-panel file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-ink"
+                  />
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={repairNotes}
+                      onChange={(e) => setRepairNotes(e.target.value)}
+                      placeholder="Repair verification notes..."
+                      className="min-w-0 flex-1 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
+                    />
+                    <label className="inline-flex items-center gap-1.5 text-ink">
                       <input
-                        type="text"
-                        value={repairNotes}
-                        onChange={(e) => setRepairNotes(e.target.value)}
-                        placeholder="Repair verification notes..."
-                        className="min-w-0 flex-1 rounded-lg border border-border bg-panel px-2.5 py-1.5 text-xs text-ink"
+                        type="checkbox"
+                        checked={markFixed}
+                        onChange={(e) => setMarkFixed(e.target.checked)}
                       />
-                      <label className="inline-flex items-center gap-1.5 text-ink">
-                        <input
-                          type="checkbox"
-                          checked={markFixed}
-                          onChange={(e) => setMarkFixed(e.target.checked)}
-                        />
-                        Mark Fixed
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={verifying || !afterFile}
-                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        {verifying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Verify SSIM
-                      </button>
-                    </div>
-                    {verifyError && (
-                      <p className="flex items-center gap-1 text-red-600">
-                        <AlertTriangle className="h-3.5 w-3.5" /> {verifyError}
-                      </p>
-                    )}
-                  </form>
-                </div>
-              )}
+                      Mark Fixed
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={verifying || !afterFile}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {verifying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Verify SSIM
+                    </button>
+                  </div>
+                  {verifyError && (
+                    <p className="flex items-center gap-1 text-red-600">
+                      <AlertTriangle className="h-3.5 w-3.5" /> {verifyError}
+                    </p>
+                  )}
+                </form>
+              </div>
 
               {report.repairVerification?.verifiedAt && (
                 <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">

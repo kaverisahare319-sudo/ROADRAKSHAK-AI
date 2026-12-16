@@ -2,19 +2,14 @@ import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import Layout from './components/Layout.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Toast from './components/Toast.jsx';
-import { AuthProvider, useAuth } from './hooks/useAuth.jsx';
 import { useSSE } from './hooks/useSSE.js';
-import LoginPage from './pages/LoginPage.jsx';
-import MapPage from './pages/MapPage.jsx';
-import RegisterPage from './pages/RegisterPage.jsx';
+import DashboardPage from './pages/DashboardPage.jsx';
 
+const MapPage = lazy(() => import('./pages/MapPage.jsx'));
 const LivePage = lazy(() => import('./pages/LivePage.jsx'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage.jsx'));
 
 function AppRoutes() {
-  const { user } = useAuth();
   const [toasts, setToasts] = useState([]);
 
   const pushToast = useCallback((toast) => {
@@ -44,7 +39,7 @@ function AppRoutes() {
     [pushToast]
   );
 
-  const { connected, alerts } = useSSE({ enabled: Boolean(user), onEvent: handleSseEvent });
+  const { connected, alerts } = useSSE({ enabled: true, onEvent: handleSseEvent });
 
   return (
     <>
@@ -56,29 +51,29 @@ function AppRoutes() {
         }
       >
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route
-            element={
-              <ProtectedRoute>
-                <Layout sseConnected={connected} />
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/" element={<MapPage pushToast={pushToast} />} />
-            <Route path="/live" element={<LivePage pushToast={pushToast} />} />
+          <Route element={<Layout sseConnected={connected} />}>
+            <Route
+              path="/"
+              element={
+                <DashboardPage
+                  sseConnected={connected}
+                  sseAlerts={alerts}
+                  pushToast={pushToast}
+                />
+              }
+            />
             <Route
               path="/dashboard"
               element={
-                <ProtectedRoute requiredRole="authority">
-                  <DashboardPage
-                    sseConnected={connected}
-                    sseAlerts={alerts}
-                    pushToast={pushToast}
-                  />
-                </ProtectedRoute>
+                <DashboardPage
+                  sseConnected={connected}
+                  sseAlerts={alerts}
+                  pushToast={pushToast}
+                />
               }
             />
+            <Route path="/map" element={<MapPage pushToast={pushToast} />} />
+            <Route path="/live" element={<LivePage pushToast={pushToast} />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -90,10 +85,8 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AppRoutes />
+    </BrowserRouter>
   );
 }

@@ -1,22 +1,8 @@
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 export const IS_MOCK_MODE = String(import.meta.env.VITE_USE_MOCK || 'false').toLowerCase() === 'true';
 
-const TOKEN_KEY = 'roadrakshak_jwt';
-
 export function getApiBaseUrl() {
   return BASE;
-}
-
-export function getStoredToken() {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setStoredToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-  }
 }
 
 export function getMediaUrl(path) {
@@ -70,11 +56,7 @@ function mapFriendlyError(status, code, serverMessage, details) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const token = getStoredToken();
   const headers = new Headers(options.headers || {});
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
 
   let res;
   try {
@@ -97,10 +79,6 @@ export async function apiRequest(path, options = {}) {
     const errObj = data?.error || {};
     const code = errObj.code || (res.status === 413 ? 'FILE_TOO_LARGE' : 'API_ERROR');
     const message = mapFriendlyError(res.status, code, errObj.message, errObj.details);
-
-    if (res.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/register') {
-      window.dispatchEvent(new CustomEvent('rr:unauthorized'));
-    }
 
     throw new ApiError(res.status, code, message, errObj.details || null);
   }
