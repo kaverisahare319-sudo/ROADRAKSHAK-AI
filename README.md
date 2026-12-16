@@ -1,1179 +1,241 @@
-AI-Powered Road Damage Detection, Monitoring & Smart Maintenance Platform
+# RoadRakshak AI
+
+> **From Road Damage Detection to Intelligent Road Maintenance.**
+
+RoadRakshak AI turns scattered citizen complaints, live dashcam frames, and inspection videos into a **ranked, explainable repair queue** for municipal road crews using AI damage classification, 20 m geospatial clustering, weather intelligence, and a **Living Urgency Score**.
+
+---
+
+## Architecture Diagram
+
+```text
++-----------------------------------+        +--------------------------------------------------+
+|         React 18 + Vite           |  HTTP  |               Node.js 20 + Express               |
+|         (/web :5173)              | -----> |                 (/api :5000)                     |
+|                                   |        |                                                  |
+| - Leaflet OSM Map + Text Pins     |        |  - JWT Auth (citizen | authority)                |
+| - 200 m Hotspot Heatmap Layer     |        |  - Zod validation + Helmet + CORS + Rate Limit   |
+| - Report Sheet + Live Camera      |  SSE   |  - Living Urgency Engine (urgency.config.js)     |
+| - Priority Queue + Detail Modal   | <----- |  - 20 m Cluster Merge ($geoNear + atomic inc)    |
+| - Recharts Authority Dashboard    | /api/  |  - Daily Aging Cron (node-cron)                  |
++-----------------------------------+ stream |  - Weather Cache (Open-Meteo, 30 min TTL)        |
+                                             |  - Tier 2: Repair SSIM & 200 m Hotspots          |
+                                             +------------------+-------------------+-----------+
+                                                                |                   |
+                                                    REST/Multipart                  | Mongoose
+                                                     (retry + 503)                  | (2dsphere)
+                                                                v                   v
+                                             +----------------------------+  +------------------+
+                                             | Python 3.11 + FastAPI      |  |    MongoDB 7+    |
+                                             | (/ai-service :8000)        |  |   (:27017)       |
+                                             |                            |  |                  |
+                                             | - Level 1: Deterministic   |  | - users          |
+                                             |   SIMULATED mode (SHA-256) |  | - reports (geo)  |
+                                             | - Level 2: Ultralytics YOLO|  | - camerasessions |
+                                             |   (RDD2022 custom weights) |  | - statushistories|
+                                             | - OpenCV depth/contrast    |  | - notifications  |
+                                             | - Video sampler & SSIM     |  +------------------+
+                                             +----------------------------+
+                                                                |
+                                                                v
+                                             +----------------------------+
+                                             | Open-Meteo Forecast API    |
+                                             | (no API key required)      |
+                                             +----------------------------+
+```
 
-Tagline: Detect. Prioritize. Repair. Protect.
+---
 
-ROADRAKSHAK AI is an intelligent road monitoring and maintenance platform designed to identify road damage, analyze its severity, prioritize repair requirements, and help authorities manage road infrastructure efficiently.
+## Signature Feature: Living Urgency Score
 
-The platform combines Artificial Intelligence, Computer Vision, GPS-based location tracking, geospatial mapping, and real-time reporting to improve road safety and maintenance operations.
+### What It Is
+Existing civic apps collect complaints and leave them static until someone manually reads a list. RoadRakshak AI computes a **Living Urgency Score (`0–100`)** that grows automatically as duplicate reports merge, days pass without repair, and rain threatens — and stores a plain-English `urgencyBreakdown` alongside every hazard.
 
-📌 1. Project Overview
+### Who It Helps
+- **Municipal crews & engineers:** Receive an always-current Priority Queue (`GET /api/queue`) showing *which hazard to fix first today and why*.
+- **Citizens:** Repeated complaints about the same pothole merge into a single clustered hazard and visibly raise its priority instead of getting lost as duplicates.
+- **Two-wheeler riders & commuters:** Water-filled potholes on busy corridors escalate ahead of dry, low-traffic cracks.
 
-Road damage such as potholes, cracks, waterlogging, and surface deterioration creates safety risks for commuters and increases vehicle maintenance costs.
+### Why We Built It
+Complaints today arrive across disconnected channels without standardized severity, traffic weighting, or aging visibility. Making urgency **alive** and **explainable** bridges raw defect detection to actionable road triage.
 
-Traditional road inspection methods are often manual, time-consuming, and lack a centralized reporting and monitoring system.
+---
 
-ROADRAKSHAK AI addresses these challenges through an AI-powered digital platform that allows citizens to report road damage while providing authorities with intelligent tools to detect, verify, prioritize, assign, and monitor repairs.
+## Urgency Formula & Worked Example
 
-Main Objectives
+All weights live in [api/src/config/urgency.config.js](api/src/config/urgency.config.js):
 
-Detect road damage using AI and Computer Vision.
+```text
+baseUrgency  = round(((severityWeight * 0.6 + trafficWeight * 0.4) / 3) * 100)
+               where Low = 1, Medium = 2, High = 3
 
-Identify potholes and different types of road cracks.
+finalUrgency = min(100, baseUrgency + 5 * (reportCount - 1) + daysOpen + rainBonus)
+               where rainBonus = 10 when rain is forecast (or manual override is ON)
+```
 
-Capture the exact geographical location of road damage.
+### Worked Example
+Suppose a **Medium** severity pothole (`severityWeight = 2`) on a **Low** traffic lane (`trafficWeight = 1`) has **4 merged reports** (`reportCount = 4`), has stayed open for **6 days** (`daysOpen = 6`), and rain is forecast (`rainBonus = 10`):
 
-Calculate road damage severity scores.
+1. `baseUrgency = round(((2 * 0.6 + 1 * 0.4) / 3) * 100) = round(53.33) = 53`
+2. `clusterBoost = 5 * (4 - 1) = 15`
+3. `aging = 6`
+4. `rainBonus = 10`
+5. `finalUrgency = min(100, 53 + 15 + 6 + 10) = 84`
 
-Prioritize repair requirements.
+Stored `urgencyBreakdown`:
+```text
+"Base 53 + 15 (4 reports) + 6 (6 days open) + 10 (rain) = 84"
+```
 
-Provide a centralized authority dashboard.
+---
 
-Track road repair progress.
+## AI Approach (Level 1 vs Level 2) & Tier 2 Features
 
-Maintain historical road damage records.
+- **Level 1 — Deterministic Simulated Mode (Default Baseline):** When `YOLO_WEIGHTS` is missing (or points to an invalid/COCO checkpoint), `/ai-service` automatically starts in `simulated` mode. It hashes the uploaded image bytes with SHA-256 so the same image always yields identical detections, defect class, confidence, and per-class breakdown, while still running real OpenCV ROI darkness & contrast calculations for the severity depth proxy.
+- **Level 2 — Custom Ultralytics YOLO (RDD2022):** Standard COCO pretrained weights do **not** detect potholes or road cracks, so `detector.py` explicitly refuses COCO weights and requires fine-tuned RDD2022 weights. The AI service detects 5 classes (`Pothole`, `Longitudinal Crack`, `Alligator Crack`, `Transverse Crack`, `Surface Deterioration`), and the API merges `Alligator Crack` + `Transverse Crack` into `Alligator/Transverse Crack`.
+- **Tier 2 Extensions:**
+  - **SSIM Repair Verification:** `POST /compare-repair` (AI) + `POST /api/reports/:id/verify-repair` (API + Authority modal UI) compares the before/after road photos using Structural Similarity Index (SSIM) and re-scans the after-photo before optionally marking the hazard `Fixed`.
+  - **200 m Recurring Hotspots Heatmap:** `GET /api/hotspots` aggregates historical complaints into ~200 m grid cells, rendered as a toggleable heatmap layer in `MapView`.
 
-Improve transparency between citizens and authorities.
+---
 
-🎯 2. Problem Statement
+## One-Command Backend Setup + Web Client
 
-Existing road inspection and maintenance processes face several challenges:
+Start MongoDB, Python AI service, and Node API with Docker Compose:
 
-Manual road inspections consume time and resources.
+```bash
+docker compose up --build
+```
 
-Citizens lack a standardized platform to report road damage.
+In a second terminal, seed the 10 Nagpur demo hazards and start the React frontend:
 
-Authorities struggle to prioritize road repair requirements.
+```bash
+docker compose exec api npm run seed
+cd web && npm install && npm run dev
+```
 
-Road damage reports may contain inaccurate locations.
+Open `http://localhost:5173`.
 
-Duplicate complaints create unnecessary administrative work.
+---
 
-There is limited visibility into repair progress.
+## Manual Setup (Local Development)
 
-Historical road damage data is not always effectively utilized.
+### 1. MongoDB
+Run MongoDB 7+ locally on `mongodb://localhost:27017/roadrakshak`.
 
-Proposed Solution
-
-ROADRAKSHAK AI provides a centralized platform that uses AI-based detection, GPS tracking, smart severity analysis, and authority management to improve road monitoring and maintenance.
-
-🚀 3. Key Features
-
-3.1 AI Road Damage Detection
-
-Detect road damage from uploaded images and supported camera frames.
-
-Supported damage categories:
-
-Potholes
-
-Longitudinal Cracks
-
-Transverse Cracks
-
-Alligator Cracks
-
-Surface Deterioration
-
-AI detection information:
-
-Damage category
-
-Detection confidence
-
-Number of detected objects
-
-Bounding box coordinates
-
-Detection image
-
-Processing status
-
-AI Technology: Python, FastAPI, YOLO, OpenCV.
-
-Note: Real AI detection requires a compatible trained model and configured model weights. Simulated demo results must always be identified as simulated.
-
-3.2 GPS-Based Location Tracking
-
-Capture road damage locations using:
-
-Browser GPS
-
-Interactive map selection
-
-Manual latitude and longitude entry
-
-Location information:
-
-Latitude
-
-Longitude
-
-GPS accuracy
-
-Location source
-
-Timestamp
-
-Address, when available
-
-If GPS permission is denied, users should still be able to select the location manually on the map.
-
-3.3 Interactive Road Damage Map
-
-Display road damage reports using an interactive map.
-
-Features:
-
-Road damage markers
-
-Damage category filters
-
-Severity-based markers
-
-Location-based filtering
-
-Nearby damage reports
-
-Heatmap visualization
-
-Report details
-
-Map-based location selection
-
-Map Technology: Leaflet + OpenStreetMap.
-
-3.4 Smart Severity Analysis
-
-Calculate a severity score between 0 and 100.
-
-Suggested severity levels:
-
-Score
-
-Severity
-
-Priority
-
-0–25
-
-Low
-
-Low
-
-26–50
-
-Medium
-
-Moderate
-
-51–75
-
-High
-
-High
-
-76–100
-
-Critical
-
-Urgent
-
-The severity score should be calculated using configurable damage-related factors.
-
-Keep the following metrics separate:
-
-AI Confidence: Confidence of the detection model.
-
-Severity Score: Seriousness of the identified road damage.
-
-Repair Priority: How urgently authorities should address the report.
-
-3.5 Smart Repair Prioritization
-
-Calculate a configurable urgency score using:
-
-Damage severity: 40%
-
-Traffic intensity: 30%
-
-Damage frequency: 20%
-
-Citizen verification: 10%
-
-All input factors should be normalized to a 0–100 scale.
-
-Additional configurable factors may include:
-
-Number of nearby reports
-
-Number of days the hazard remains unresolved
-
-Actual rainfall information
-
-The scoring engine must prevent scores from exceeding 100.
-
-Do not treat urgency scores as accident probability.
-
-3.6 Duplicate Report Detection
-
-Identify potentially duplicate road damage reports using:
-
-Geographic proximity
-
-Damage category
-
-Report timestamps
-
-Image similarity, when supported
-
-Duplicate detection should flag possible matches for review rather than automatically deleting reports.
-
-3.7 Live Camera Detection
-
-Allow users to capture or stream camera frames through browser permissions.
-
-Features:
-
-Browser camera permission
-
-Live frame capture
-
-Road damage detection
-
-Bounding box visualization
-
-Detection confidence
-
-Camera session management
-
-The browser should capture and send frames to the AI service. The backend must not attempt to access the user's webcam directly.
-
-3.8 Authority Dashboard
-
-Provide authorities with a centralized dashboard to:
-
-View submitted reports
-
-Review road damage images
-
-Verify reports
-
-Check severity and priority
-
-Assign repair teams
-
-Update repair status
-
-Monitor ongoing repairs
-
-Review completed repairs
-
-3.9 Repair Management
-
-Suggested repair workflow:
-
-Submitted → Under Review → Verified → Assigned → In Progress → Repair Completed → Verified Completed
-
-Additional status:
-
-Rejected (with reason)
-
-Repair verification should require authorized review and supporting evidence. Uploading an image alone must not automatically mark a repair as verified.
-
-3.10 Notification System
-
-Provide notifications for:
-
-Successful report submission
-
-Report verification
-
-Report rejection
-
-Repair assignment
-
-Repair progress
-
-Repair completion
-
-Repair verification
-
-Technologies:
-
-Socket.IO
-
-Nodemailer
-
-3.11 Analytics and Reports
-
-Provide useful insights:
-
-Total road damage reports
-
-Open reports
-
-Verified reports
-
-Critical hazards
-
-Completed repairs
-
-Damage category distribution
-
-Area-wise damage distribution
-
-Monthly reporting trends
-
-Repair performance
-
-3.12 Rainfall and Weather Monitoring
-
-Provide an optional rainfall overlay using an actual configured weather data provider.
-
-Features:
-
-Rainfall visualization
-
-Weather information
-
-Rain-related road hazard monitoring
-
-Waterlogging risk indicators, when supported by data
-
-Rainfall information should not be fabricated or presented as live data when using a simulated demo.
-
-🏗️ 4. Technology Stack
-
-Layer
-
-Technology
-
-Frontend
-
-React.js
-
-Styling
-
-Tailwind CSS
-
-Backend
-
-Node.js
-
-API Framework
-
-Express.js
-
-AI Service
-
-Python + FastAPI
-
-Object Detection
-
-YOLO
-
-Image Processing
-
-OpenCV
-
-Database
-
-MongoDB
-
-ODM
-
-Mongoose
-
-Authentication
-
-JWT + bcrypt
-
-Maps
-
-Leaflet
-
-Map Data
-
-OpenStreetMap
-
-Real-Time Communication
-
-Socket.IO
-
-Email
-
-Nodemailer
-
-Media Storage
-
-Cloudinary or configured object storage
-
-Version Control
-
-Git + GitHub
-
-🧠 5. System Architecture
-
-The application follows a modular full-stack architecture.
-
-                  USERS
-                    |
-          ----------------------
-          |                    |
-       CITIZEN              AUTHORITY
-          |                    |
-          ----------------------
-                    |
-              REACT FRONTEND
-                    |
-              EXPRESS BACKEND
-                    |
-       ---------------------------
-       |            |            |
-   AUTH MODULE   REPORT API   MAP API
-       |            |            |
-       ---------------------------
-                    |
-              AI DETECTION API
-                    |
-              PYTHON FASTAPI
-                    |
-             YOLO + OPENCV
-                    |
-             DETECTION RESULT
-                    |
-          SMART ANALYSIS ENGINE
-                    |
-       ---------------------------
-       |            |            |
-    SEVERITY     PRIORITY     DUPLICATE
-     ENGINE      ENGINE       DETECTION
-       |            |            |
-       ---------------------------
-                    |
-                 MONGODB
-                    |
-       ---------------------------
-       |            |            |
-   AUTHORITY     REPAIR       NOTIFICATION
-   DASHBOARD    MANAGEMENT      SERVICE
-       |            |            |
-       ---------------------------
-                    |
-             FINAL REPORT STATUS
-
-System Workflow
-
-Citizen uploads a road damage image.
-
-Application captures GPS coordinates or accepts a manual map pin.
-
-Backend validates the report.
-
-AI service analyzes the image.
-
-Detection results are returned.
-
-Severity and urgency scores are calculated.
-
-Potential duplicate reports are identified.
-
-Report information is saved in MongoDB.
-
-Authority reviews the report.
-
-Repair work is assigned.
-
-Repair progress is updated.
-
-Completed repair is independently verified.
-
-Citizen receives status notifications.
-
-📂 6. Recommended Project Structure
-
-Adapt this structure to the existing repository without overwriting working files.
-
-ROADRAKSHAK-AI/
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── layouts/
-│   │   ├── hooks/
-│   │   ├── context/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   ├── styles/
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   └── package.json
-│
-├── backend/
-│   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   ├── sockets/
-│   │   ├── utils/
-│   │   └── server.js
-│   ├── uploads/
-│   ├── package.json
-│   └── .env.example
-│
-├── ai-service/
-│   ├── app/
-│   │   ├── routes/
-│   │   ├── models/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   └── main.py
-│   ├── weights/
-│   │   └── best.pt
-│   ├── requirements.txt
-│   └── .env.example
-│
-├── docs/
-│   ├── architecture.md
-│   ├── API_DOCUMENTATION.md
-│   └── DATABASE_SCHEMA.md
-│
-├── AGENTS.md
-├── PROJECT_TASKS.md
-├── README.md
-├── .gitignore
-└── .env.example
-
-🗄️ 7. Database Design
-
-Use MongoDB with Mongoose.
-
-Recommended collections:
-
-Collection
-
-Purpose
-
-Users
-
-User accounts and roles
-
-RoadReports
-
-Road damage reports
-
-DetectionResults
-
-AI detection information
-
-CameraSessions
-
-Live camera sessions
-
-RepairRecords
-
-Repair assignment and progress
-
-Notifications
-
-User notifications
-
-AuthorityActions
-
-Verification and audit history
-
-MaintenanceAnalytics
-
-Historical analytics
-
-Example Road Report Document
-
-{
-  reportId: "RR-NGP-1001",
-
-  reportedBy: "USER_ID",
-
-  damageType: "Pothole",
-
-  imageUrl: "IMAGE_STORAGE_URL",
-
-  location: {
-    type: "Point",
-    coordinates: [79.088245, 21.145812]
-  },
-
-  locationSource: "GPS",
-
-  gpsAccuracy: 8,
-
-  severityScore: 85,
-
-  severityLevel: "Critical",
-
-  aiConfidence: 0.93,
-
-  verificationStatus: "Pending",
-
-  repairStatus: "Submitted",
-
-  createdAt: new Date()
-}
-
-Important:
-
-GeoJSON uses the coordinate order:
-
-[longitude, latitude]
-
-Create a 2dsphere index on the location field to support geospatial queries.
-
-🔌 8. Backend API Structure
-
-Recommended API endpoints:
-
-Authentication
-
-POST   /api/auth/register
-POST   /api/auth/login
-POST   /api/auth/logout
-GET    /api/auth/me
-
-Road Reports
-
-POST   /api/reports
-GET    /api/reports
-GET    /api/reports/:id
-PUT    /api/reports/:id
-DELETE /api/reports/:id
-
-AI Detection
-
-POST   /api/ai/detect
-GET    /api/ai/results/:reportId
-
-Live Camera
-
-POST   /api/camera/start
-POST   /api/camera/detect-frame
-POST   /api/camera/stop
-
-Map
-
-GET    /api/map/hazards
-GET    /api/map/heatmap
-GET    /api/map/nearby
-
-Authority
-
-GET    /api/authority/dashboard
-PUT    /api/authority/verify/:reportId
-PUT    /api/authority/reject/:reportId
-PUT    /api/authority/assign/:reportId
-
-Repair
-
-POST   /api/repairs
-GET    /api/repairs
-PUT    /api/repairs/:id/status
-POST   /api/repairs/:id/verification
-
-Analytics
-
-GET    /api/analytics/overview
-GET    /api/analytics/damage-types
-GET    /api/analytics/area-wise
-GET    /api/analytics/repair-performance
-
-🔐 9. Security Implementation
-
-Implement the following security practices:
-
-JWT-based authentication
-
-Password hashing with bcrypt
-
-Role-based access control
-
-Input validation
-
-File type and file size validation
-
-API rate limiting
-
-Secure CORS configuration
-
-Helmet security headers
-
-Environment variable configuration
-
-Protected authority routes
-
-Secure media upload
-
-Audit logs for important authority actions
-
-Never commit passwords, API keys, database credentials, JWT secrets, or private configuration files to GitHub.
-
-🎨 10. UI/UX Design Guidelines
-
-Recommended Theme: Smart City Command Center
-
-The interface should look modern, professional, and suitable for an intelligent road monitoring system.
-
-Color Palette
-
-Element
-
-Color
-
-Hex
-
-Main Background
-
-Deep Navy
-
-#0B1220
-
-Sidebar
-
-Dark Navy
-
-#111827
-
-Cards
-
-Slate Navy
-
-#172337
-
-Primary
-
-Electric Blue
-
-#3B82F6
-
-Secondary
-
-Cyan
-
-#06B6D4
-
-Critical
-
-Red
-
-#EF4444
-
-High
-
-Orange
-
-#F97316
-
-Medium
-
-Yellow
-
-#EAB308
-
-Low
-
-Green
-
-#22C55E
-
-Main Text
-
-White
-
-#F8FAFC
-
-Secondary Text
-
-Gray
-
-#94A3B8
-
-UI Guidelines
-
-Maintain consistent spacing.
-
-Use responsive layouts.
-
-Use modern icons.
-
-Use clear data visualization.
-
-Use interactive map components.
-
-Provide loading and error states.
-
-Use consistent severity indicators.
-
-Avoid unnecessary animations.
-
-Maintain accessibility and readable contrast.
-
-IMPORTANT: Preserve the existing frontend UI, theme, layout, and working components during development unless a specific redesign is requested.
-
-⚙️ 11. Environment Configuration
-
-Create .env.example files and configure actual environment variables locally.
-
-Backend Environment
-
-PORT=5000
-NODE_ENV=development
-
-MONGODB_URI=your_mongodb_connection_string
-
-JWT_SECRET=your_jwt_secret
-
-FRONTEND_URL=http://localhost:5173
-
-AI_SERVICE_URL=http://localhost:8000
-
-SMTP_HOST=your_smtp_host
-SMTP_PORT=587
-SMTP_USER=your_email
-SMTP_PASS=your_email_app_password
-
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-
-Frontend Environment
-
-VITE_API_URL=http://localhost:5000/api
-VITE_MAP_PROVIDER=openstreetmap
-
-AI Service Environment
-
-AI_HOST=0.0.0.0
-AI_PORT=8000
-
-MODEL_PATH=weights/best.pt
-
-CONFIDENCE_THRESHOLD=0.40
-
-Replace example values with actual configuration.
-
-Never commit real .env files.
-
-▶️ 12. Installation and Setup
-
-Prerequisites
-
-Install:
-
-Node.js
-
-npm
-
-Python 3.10+
-
-MongoDB
-
-Git
-
-Step 1: Clone Repository
-
-git clone YOUR_GITHUB_REPOSITORY_URL
-
-cd ROADRAKSHAK-AI
-
-Step 2: Install Frontend Dependencies
-
-cd frontend
-
-npm install
-
-Step 3: Install Backend Dependencies
-
-cd ../backend
-
-npm install
-
-Step 4: Install AI Service Dependencies
-
-cd ../ai-service
-
-python -m venv venv
-
-Activate virtual environment.
-
-Windows:
-
-venv\Scripts\activate
-
-Install dependencies:
-
-pip install -r requirements.txt
-
-Step 5: Configure Environment
-
-Create the required .env files using the provided .env.example templates.
-
-Configure MongoDB, JWT, AI service URL, and media storage credentials.
-
-Step 6: Start Frontend
-
-cd frontend
-
-npm run dev
-
-Step 7: Start Backend
-
-cd backend
-
-npm run dev
-
-Step 8: Start AI Service
-
+### 2. Python AI Service (`/ai-service`)
+```bash
 cd ai-service
-
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-
-The exact commands may need adjustment according to the existing package scripts and project structure.
-
-🧪 13. Testing Strategy
-
-Test the following modules before deployment.
-
-Frontend Testing
-
-Registration and login
-
-Dashboard navigation
-
-Image upload
-
-GPS location permission
-
-Manual map pin selection
-
-Map marker rendering
-
-Hazard detail panel
-
-Responsive layout
-
-Backend Testing
-
-API responses
-
-Authentication
-
-Role-based authorization
-
-MongoDB connectivity
-
-Report creation
-
-Report updates
-
-File validation
-
-Notification delivery
-
-AI Testing
-
-Valid road damage image
-
-Invalid image
-
-Multiple damage objects
-
-Confidence threshold
-
-Bounding box output
-
-Missing model weights
-
-AI service unavailable
-
-Location Testing
-
-GPS permission granted
-
-GPS permission denied
-
-Location timeout
-
-Manual coordinate entry
-
-Map pin selection
-
-Nearby report search
-
-Workflow Testing
-
-Citizen submits report
-
-Authority verifies report
-
-Authority assigns repair
-
-Repair team updates progress
-
-Repair completion evidence submitted
-
-Authorized verification completed
-
-Citizen receives notification
-
-📊 14. Future Enhancements
-
-Potential future improvements include:
-
-Predictive road maintenance
-
-Traffic density integration
-
-Weather-based risk analysis
-
-Smart city integration
-
-GIS-based road monitoring
-
-Mobile application
-
-Offline report submission
-
-Historical damage analysis
-
-Route-based hazard alerts
-
-Automated maintenance planning
-
-These features should be implemented only when the required data sources and integrations are available.
-
-🌍 15. Expected Impact
-
-ROADRAKSHAK AI aims to:
-
-Improve road damage identification.
-
-Reduce manual inspection effort.
-
-Improve road repair prioritization.
-
-Enable location-based reporting.
-
-Increase transparency in maintenance workflows.
-
-Support data-driven infrastructure decisions.
-
-Improve road safety for commuters.
-
-👥 16. User Roles
-
-Citizen
-
-Register and log in.
-
-Submit road damage reports.
-
-Upload road images.
-
-Capture GPS location.
-
-Select map locations manually.
-
-Track report status.
-
-Receive notifications.
-
-Authority
-
-View road damage reports.
-
-Review submitted evidence.
-
-Verify or reject reports.
-
-Analyze severity and priority.
-
-Assign repair teams.
-
-Track maintenance progress.
-
-Verify completed repairs.
-
-Administrator
-
-Manage users and roles.
-
-Monitor platform activity.
-
-Manage authority accounts.
-
-View analytics.
-
-Monitor reports and repair records.
-
-Review audit history.
-
-Configure system settings.
-
-📌 17. Development Principles
-
-Preserve the existing UI and working functionality.
-
-Follow modular and maintainable architecture.
-
-Use real database records instead of hardcoded production data.
-
-Never present simulated AI results as real detections.
-
-Keep AI confidence and severity scores separate.
-
-Validate all uploaded files.
-
-Store GPS coordinates accurately.
-
-Use GeoJSON correctly.
-
-Maintain secure authentication and authorization.
-
-Keep authority actions auditable.
-
-Test every major feature before integration.
-
-Document configuration and deployment requirements.
-
-📄 18. Project Status
-
-ROADRAKSHAK AI is intended to be developed as a modular, full-stack AI-powered road monitoring and maintenance platform.
-
-Feature status must be updated according to actual implementation.
-
-Do not mark a feature as completed until it has been implemented, integrated, and tested.
-
-Suggested status labels:
-
-Planned
-
-In Development
-
-Integrated
-
-Tested
-
-Completed
-
-🏁 Conclusion
-
-ROADRAKSHAK AI combines Artificial Intelligence, Computer Vision, geospatial technology, and smart maintenance workflows to create a centralized road monitoring solution.
-
-By connecting citizens, AI systems, and road authorities, the platform aims to make road damage reporting more accessible, repair prioritization more intelligent, and infrastructure maintenance more transparent.
-
-ROADRAKSHAK AI
-
-Detect. Prioritize. Repair. Protect.
+cp .env.example .env
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+### 3. Node.js API (`/api`)
+```bash
+cd api
+cp .env.example .env
+npm install
+npm run seed   # Seeds 10 Nagpur reports + citizen@roadrakshak.in & authority@roadrakshak.in
+npm run dev
+```
+
+### 4. React Web Frontend (`/web`)
+```bash
+cd web
+cp .env.example .env
+npm install
+npm run dev
+```
+
+---
+
+## Environment Variables
+
+### `/api/.env.example`
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `5000` | Express API port |
+| `NODE_ENV` | `development` | `development`, `test`, or `production` |
+| `LOG_LEVEL` | `info` | Pino log level |
+| `MONGO_URI` | `mongodb://localhost:27017/roadrakshak` | MongoDB connection URI |
+| `JWT_SECRET` | *(change in prod)* | Secret used to sign/verify JWT tokens |
+| `JWT_EXPIRES_IN` | `7d` | JWT expiration window |
+| `AI_SERVICE_URL` | `http://127.0.0.1:8000` | FastAPI inference service base URL |
+| `AI_TIMEOUT_MS` | `8000` | Primary AI request timeout (ms) |
+| `AI_RETRY_TIMEOUT_MS` | `4000` | Single-retry timeout (ms) before returning `503` |
+| `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin(s) |
+| `UPLOAD_DIR` | `uploads` | Local storage folder for originals & thumbnails |
+| `MAX_IMAGE_SIZE_MB` | `10` | Max image upload size |
+| `MAX_VIDEO_SIZE_MB` | `50` | Max video upload size |
+| `WEATHER_CACHE_TTL_MS` | `1800000` | Open-Meteo cache TTL (30 min) |
+| `RAIN_OVERRIDE` | `false` | Default manual rain override flag |
+| `AGING_CRON_SCHEDULE` | `5 0 * * *` | Daily `node-cron` schedule |
+| `AGING_CRON_ENABLED` | `true` | Enable/disable daily aging cron |
+
+### `/ai-service/.env.example`
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `8000` | Uvicorn port |
+| `LOG_LEVEL` | `INFO` | Python logging level |
+| `YOLO_WEIGHTS` | `/app/weights/roadrakshak_yolo.pt` | Path to custom RDD2022 `.pt` weights; missing file triggers `simulated` mode |
+| `MODEL_VERSION` | `roadrakshak-yolov8s-rdd2022-v1` | Reported model version string |
+| `CONFIDENCE_THRESHOLD` | `0.25` | YOLO confidence cutoff |
+| `IOU_THRESHOLD` | `0.45` | YOLO NMS IoU threshold |
+| `MAX_DETECTIONS` | `25` | Max boxes per frame |
+| `VIDEO_SAMPLE_INTERVAL_SEC` | `2.0` | Default video sampling interval |
+| `VIDEO_MAX_SAMPLED_FRAMES` | `30` | Cap on sampled video frames |
+
+### `/web/.env.example`
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | *(empty)* | Blank uses Vite dev proxy (`/api`, `/uploads`); set full API URL in standalone deployments |
+| `VITE_USE_MOCK` | `false` | Dev-only fallback returning static mock data when running UI without a backend |
+
+---
+
+## Plugging In YOLO Weights & Training on RDD2022
+
+1. Download the **RDD2022** dataset and organize images/labels under `ai-service/datasets/rdd2022/` (`images/train`, `images/val`, `labels/train`, `labels/val`).
+2. Generate `data.yaml`:
+   ```bash
+   cd ai-service
+   python train.py --create-yaml datasets/rdd2022/data.yaml --dataset-root datasets/rdd2022
+   ```
+3. Fine-tune YOLOv8:
+   ```bash
+   python train.py --data datasets/rdd2022/data.yaml --model yolov8s.pt --epochs 50 --imgsz 640 --batch 16
+   ```
+4. Set `YOLO_WEIGHTS=runs/roadrakshak/rdd2022-v1/weights/best.pt` (or mount to `/app/weights/roadrakshak_yolo.pt` in Docker) and restart `ai-service`. Confirm `"engine": "yolo"` at `GET /health`.
+
+---
+
+## 5-Minute Demo Script
+
+Demo credentials created by `npm run seed`:
+- **Citizen:** `citizen@roadrakshak.in` / `Citizen@123`
+- **Authority:** `authority@roadrakshak.in` / `Authority@123`
+
+1. **Map & Seed Pins (0:45):** Open `http://localhost:5173`. Point out the 10 Nagpur seed pins color-coded with text labels (`>=75` red, `50–74` amber, `<50` green, `Fixed` gray). Click a pin to show **"Why this score?"** and the per-class breakdown.
+2. **Sign In & Analyze Report (1:00):** Sign in as **Citizen Demo**. Upload a road photo, set GPS (or click **Drop Pin**), choose `Low` traffic, and click **Analyze Road Condition** to show the `SIMULATED`/`YOLO` badge and confidence breakdown, then click **Submit Hazard Report**.
+3. **20 m Cluster Merge (1:00):** Submit 3 more reports at the same spot. Show each returning `"Merged into existing hazard ..."` (`2`, `3`, `4 reports`) with the score rising `+5` per report.
+4. **Rain Toggle & Queue Re-rank (0:45):** Click **Rain Forecast Override: OFF** → **ON (+10)** and watch open hazard scores jump by `+10` and re-rank in the **Priority Queue**.
+5. **Authority Workflow & Citizen Notification (1:00):** Sign in as **Authority Demo**, open the **Dashboard** (Recharts + live SSE feed) or hazard modal, update the hazard's status to `Scheduled`, then sign back in as **Citizen Demo** and open the header notification bell to show the status-change alert.
+6. **Live Mode / Tier 2 Bonus (0:30):** Switch to **Live Mode** (1–2 fps frame detection with bounding-box overlay) or toggle the **200 m Heatmap** layer on the map.
+
+---
+
+## Limitations & Known Bugs (Honest Status)
+
+### Limitations
+- **Level 1 Simulated Classifier:** Without trained RDD2022 `.pt` weights mounted at `YOLO_WEIGHTS`, detections are deterministic SHA-256 simulations paired with real OpenCV ROI darkness/contrast severity grading—not true neural pothole recognition.
+- **Local Media Storage:** Uploaded photos and thumbnails are stored on local disk (`/uploads`) rather than object storage (S3/GCS).
+- **Offline Weather Fallback:** If `api.open-meteo.com` is unreachable, the API gracefully falls back to `rainForecast: false` unless the manual rain override is toggled ON.
+- **No Automated Reverse Geocoding:** The `area` label defaults to `"Nagpur"` unless entered by the user.
+
+### Known Bugs / Unverified Items
+- **Docker Compose Runtime Not Executed Locally:** `docker compose config --quiet` passed, but the local Windows Docker Desktop engine was not running during verification, so live multi-container startup via `docker compose up` was not run here (end-to-end verification ran against local MongoDB 8.0 + FastAPI + Express + Vite).
+- **Interactive Headless/Desktop Browser & Camera Hardware:** Chrome DevTools remote debugging was not active in this environment, so live Chrome DOM rendering at `375px` mobile width and physical `getUserMedia` webcam hardware streams were not interactively exercised in a browser (the 6-step API/Vite-proxy walkthrough, `vite build`, and all API/AI tests passed).
+#
