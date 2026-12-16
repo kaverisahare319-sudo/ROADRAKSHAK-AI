@@ -1,0 +1,156 @@
+ROADRAKSHAK AI follows a 3-tier architecture integrated with an AI detection engine. It connects citizens, AI-based road damage detection, the database, and government authorities.
+1. Overall System Architecture
+Architecture Flow
+              USERS
+                 |
+       +---------+---------+
+       |                   |
+   CITIZEN              AUTHORITY
+       |                   |
+       +---------+---------+
+                 |
+                 ▼
+       PRESENTATION LAYER
+       (React.js + Tailwind CSS)
+                 |
+                 ▼
+       APPLICATION LAYER
+       (Node.js + Express.js)
+                 |
+       +---------+----------+
+       |         |          |
+       ▼         ▼          ▼
+ Authentication Report   Location
+ & User Mgmt.   Mgmt.     Services
+       |         |          |
+       +---------+----------+
+                 |
+         +-------+-------+
+         |               |
+         ▼               ▼
+    AI SERVICE       SMART ENGINE
+    (Python)         (Node.js)
+         |               |
+      YOLO Model     Severity Score
+      OpenCV         Urgency Score
+      Detection      Duplicate Check
+         |               |
+         +-------+-------+
+                 |
+                 ▼
+          DATABASE LAYER
+             MongoDB
+                 |
+       +---------+---------+
+       |         |         |
+       ▼         ▼         ▼
+     Reports  Users    Detection
+                       Results
+                 |
+                 ▼
+        AUTHORITY DASHBOARD
+                 |
+                 ▼
+          REPAIR MANAGEMENT
+                 |
+                 ▼
+       BEFORE/AFTER VERIFICATION
+                 |
+                 ▼
+         FINAL STATUS UPDATE
+                 |
+                 ▼
+        CITIZEN NOTIFICATION
+
+2. Main Architecture Layers
+Layer	Technology	Responsibility
+Presentation Layer	React.js, Tailwind CSS	Citizen portal, authority dashboard, map, live camera
+Application Layer	Node.js, Express.js	APIs, authentication, reports, repair management
+AI Processing Layer	Python, FastAPI, YOLO, OpenCV	Road damage detection and image analysis
+Smart Decision Layer	Node.js	Severity, urgency, duplicate detection
+Database Layer	MongoDB	Users, reports, locations, detection and repair records
+Notification Layer	Socket.IO, Nodemailer	Real-time alerts and email notifications
+3. Working Flow of the System
+Step 1 – Road Monitoring
+
+Citizens capture road images through their mobile camera or upload existing images. GPS captures the road location.
+
+Step 2 – AI Detection
+
+The image is sent to the Python AI service, where the YOLO model identifies:
+- Potholes
+- Longitudinal cracks
+- Transverse cracks
+- Alligator cracks
+- Surface deterioration
+Step 3 – Smart Analysis
+
+The backend calculates:
+- Damage severity score
+- Traffic intensity
+- Damage frequency
+- Urgency score
+- Potential duplicate reports
+Step 4 – Database Storage
+
+The report, image reference, GPS location, AI results, and priority score are stored in MongoDB.
+
+Step 5 – Authority Management
+
+Authorities view reports on their dashboard, verify damage, assign repair tasks, and update repair status.
+
+Step 6 – Repair Verification
+
+Authorities upload after-repair images. The system provides before-and-after comparison for verification.
+
+Step 7 – Notification
+
+Citizens receive updates about report verification, repair progress, and completion.
+4. Main System Components
+Component	Purpose
+Citizen Portal	Report road damage
+Live Camera Module	Detect road damage from camera frames
+AI Detection Engine	Identify road damage
+GPS Module	Track exact road locations
+Smart Priority Engine	Prioritize dangerous road conditions
+Duplicate Detection	Identify potentially repeated complaints
+Interactive Map	Display reported road hazards
+Authority Dashboard	Manage road complaints
+Repair Verification	Verify completed road repairs
+Analytics Module	Analyze road damage trends
+5. Technology Architecture
+FRONTEND
+React.js + Tailwind CSS
+          |
+          ▼
+BACKEND
+Node.js + Express.js
+          |
+     REST APIs
+          |
+    +-----+------+
+    |            |
+    ▼            ▼
+MongoDB      Python FastAPI
+Database         |
+                 ▼
+             YOLO + OpenCV
+             AI Detection
+                 |
+                 ▼
+          Detection Results
+                 |
+                 ▼
+          Node.js Backend
+                 |
+          +------+------+
+          |             |
+          ▼             ▼
+      Dashboard     Notifications
+
+Important Architecture Decision
+Keep Node.js + Express.js as the main backend and Python + FastAPI as a separate AI microservice.
+- Node.js handles application logic, database operations, authentication, reports, and authority workflows.
+- Python handles AI inference and image processing.
+- MongoDB stores application data and detection metadata.
+- React displays results to citizens and authorities.

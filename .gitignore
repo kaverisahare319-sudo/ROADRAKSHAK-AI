@@ -1,0 +1,17 @@
+node_modules/
+.env
+*.env.local
+uploads/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+runs/
+datasets/
+*.pt
+!weights/.gitkeep
+coverage/
+dist/
+*.timestamp-*.mjs
+.DS_Store

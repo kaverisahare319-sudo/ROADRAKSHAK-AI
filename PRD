@@ -1,0 +1,576 @@
+ Overview
+RoadRakshak AI is a responsive web application where citizens report road damage with a photo, AI classifies the defect and grades its severity, and a live urgency score ranks every hazard on an interactive map so that municipal crews know what to repair first.
+Item
+Detail
+Product name
+RoadRakshak AI
+Origin
+Problem Statement PS 04: Road Surface Damage & Hazard Reporter (25% micro-project)
+Product type
+Responsive web application (mobile for citizens, desktop for crews)
+Core idea
+Turn scattered complaints into structured, scored, mappable data
+Signature feature
+Living Urgency Score: cluster boost, hazard aging, rain escalation
+One-line pitch
+From complaints to a ranked repair list
+2. Problem Statement
+Potholes, cracks and pavement decay cause accidents and vehicle damage, yet authorities cannot tell which hazard to fix first because complaints arrive informally and carry no severity or urgency information.
+• Scattered channels: citizens report through phone calls, social media and messaging apps, with no common format.
+• No standard severity: a report rarely says how deep, how large or how dangerous the defect is.
+• No priority signal: a deep pothole on a busy road and a shallow one on a quiet lane look identical in a complaint list.
+• Duplicates: the same pothole is reported many times, and nothing links those reports.
+• Ignored reports: unresolved complaints do not grow more visible over time.
+Opportunity
+Existing civic apps such as FixMyStreet, SeeClickFix and several Indian pothole-reporting apps already collect reports and maps. RoadRakshak AI focuses on the decision layer: which hazard is most urgent today, and why. Platform capabilities should be verified from official sources before being quoted in a presentation.
+3. Goals, Non-Goals and Success Metrics
+The MVP succeeds if a judge can follow one hazard from photo to ranked repair priority in under five minutes, with every score explained.
+Goals
+• Let a citizen submit a geo-tagged, classified, scored report in under one minute.
+• Show every report as a severity-coloured pin on an interactive map.
+• Rank hazards with a transparent, explainable urgency score.
+• Ship the signature feature fully working rather than several features half-built.
+Non-goals (MVP)
+• User login, roles and authority portals.
+• Training a custom YOLO model.
+• Predictive maintenance and before/after repair image comparison.
+• Native Android or iOS apps.
+Success metrics
+Metric
+Target
+Seed reports on the map
+8 to 12 at launch
+Report submission time
+Under 60 seconds
+Analyze Road Condition response
+Under 3 seconds (simulated engine)
+Reports within 20 m merged into one hazard
+100%
+Score breakdown visible in every detail modal
+Yes
+Live demo link working on mobile and desktop
+Yes
+4. Users and Personas
+Three groups use the product, and the MVP serves all of them from a single page without login.
+Persona
+Who they are
+What they need
+How RoadRakshak AI helps
+Citizen reporter
+Commuter or two-wheeler rider on a phone
+Report a hazard quickly and see it taken seriously
+Photo, one-tap location, instant AI result, merged with other reports
+Municipal crew planner
+Engineer or supervisor on a desktop
+Know which repairs to do first today
+Ranked Priority Queue with a score explanation per hazard
+Road user
+Cyclist, rider or driver
+Avoid or anticipate dangerous stretches
+Colour-coded public map with severity and status
+5. Scope
+PS 04 is a 25% micro-project, so the MVP covers every mandatory requirement plus one polished signature feature, and defers everything else.
+Area
+In MVP
+Later (post-hackathon)
+Reporting
+Photo upload, GPS or map pin, traffic flow
+Login, report history per user
+AI
+Level 1 simulated classifier; Level 2 vision model as bonus
+Custom-trained detection model
+Map
+Leaflet map, 8 to 12 seed pins, severity colours, detail modal
+Heatmaps, route overlays
+Prioritisation
+Urgency score, cluster merge, aging, rain, Priority Queue
+Predictive maintenance
+Workflow
+Status field: Reported, Verified, Scheduled, Fixed
+Authority portal, citizen notifications
+Repair checks
+Not included
+Before and after image comparison
+Platform
+Responsive web app, localStorage data
+Backend, database, native apps
+6. Functional Requirements
+Every PS 04 requirement maps to one or more numbered requirements below, so each can be checked at demo time.
+ID
+Requirement
+Acceptance criteria
+PS 04 item
+FR-1
+Photo upload
+User selects an image; a preview shows before analysis
+Incident submission
+FR-2
+Location capture
+Browser geolocation fills lat/lng; if denied, user drops a pin on the map
+Incident submission
+FR-3
+Traffic flow
+User picks High, Medium or Low
+Incident submission
+FR-4
+Analyze Road Condition
+Button returns defect type, severity, confidence and per-class breakdown
+AI action trigger
+FR-5
+Defect types
+Pothole, Longitudinal Crack, Alligator/Transverse Crack, Surface Deterioration
+Defect identification
+FR-6
+Severity grade
+Low, Medium or High from defect size and depth
+Severity grading
+FR-7
+Urgency score
+Single 0 to 100 score from severity and traffic, formula shown
+Composite score
+FR-8
+Interactive map
+Leaflet map shows seed and new reports as green, amber or red pins
+Interactive map
+FR-9
+Detail modal
+Pin click opens image, classification, confidence, timestamp, score breakdown
+Detail modal
+FR-10
+Seed data
+8 to 12 pre-loaded reports near the demo city
+Interactive map
+FR-11
+Cluster merge
+A new report within 20 m of an open hazard joins it and raises its report count
+Signature feature
+FR-12
+Hazard aging
+Urgency rises with the days a hazard stays unresolved
+Signature feature
+FR-13
+Rain escalation
+A rain toggle or forecast lookup adds a bonus to urgency
+Signature feature
+FR-14
+Priority Queue
+Side panel lists hazards ranked by final urgency
+Signature feature
+FR-15
+Status field
+Reported, Verified, Scheduled or Fixed; Fixed hazards leave the queue
+Signature feature
+FR-16
+Persistence
+Reports survive a page refresh
+Deliverable
+7. Signature Feature: Living Urgency Score
+The Living Urgency Score makes a hazard's priority change as evidence builds up, instead of being fixed once at submission. It is the feature scored separately under PS 04 and must be documented in the README.
+Signal
+How it works
+Problem it solves
+Cluster boost
+Reports within 20 m merge into one hazard; each extra report adds to urgency
+Ten complaints about one pothole are seen as one serious hazard
+Hazard aging
+Urgency rises for every day a hazard stays unresolved
+Old complaints do not get buried
+Rain escalation
+A rain forecast or toggle adds a bonus, since water hides pothole depth
+Danger depends on weather, not only on the photo
+README write-up
+• What it is: a score that grows with duplicate reports, report age and rain.
+• Who it helps: municipal crews get a ranked repair list; citizens see their reports count; two-wheeler riders get the most dangerous holes fixed first.
+• Why we built it: complaints today are informal and static, so urgency never reflects reality.
+Explainable score
+Every hazard modal shows a breakdown, for example: severity and traffic points, plus report count, days open and rain. Judges can see exactly why a hazard ranks where it does.
+Demo story
+1.  Show one amber pothole with a mid-range score.
+2.  Submit three more reports at the same spot; the pin merges, shows four reports and turns red.
+3.  Show an older seed report whose age has raised its score.
+4.  Turn on the rain toggle; scores rise again.
+5.  Open the Priority Queue and read out today's top repairs.
+8. AI Approach
+Level 1, a simulated classifier, is the required baseline; Level 2, a live vision model, is a bonus layered on top without changing the interface.
+Level
+Engine
+Behaviour
+Status
+Level 1
+Simulated image-mapping engine
+Derives a result from the filename or an image hash, so the same image always returns the same defect type, severity and confidence
+Required
+Level 2
+Vision model such as Gemini Flash or Groq Vision
+Sends the image to a small backend proxy that calls the model and returns the same structured result
+Bonus
+Output contract
+Both levels return the same structure, so the interface never needs to know which engine ran.
+{
+  "defectType": "Pothole",
+  "severity": "High",
+  "confidence": 0.82,
+  "breakdown": {
+    "Pothole": 0.82,
+    "Longitudinal Crack": 0.07,
+    "Alligator/Transverse Crack": 0.04,
+    "Surface Deterioration": 0.07
+  }
+}
+Rules
+• The breakdown values sum to 1 and the top class equals the reported defect type.
+• The interface shows a confidence bar and the per-class breakdown, so the result looks and is auditable.
+• The simulated engine is labelled as a demo in the README and never presented as a trained model.
+• The model API key stays on the proxy and never appears in frontend code.
+• If the Level 2 call fails, the app falls back to Level 1 and tells the user.
+9. Data Model and Urgency Formula
+Each hazard is stored as one record, and its final urgency is computed from the base score plus three transparent bonuses.
+Hazard record
+Field
+Type
+Notes
+id
+string
+Unique hazard id
+imageURL
+string
+Base64 data URL or sample path
+lat, lng
+number
+From geolocation or map pin
+trafficFlow
+High, Medium, Low
+Chosen by the reporter
+defectType
+string
+One of the four defect types
+severity
+Low, Medium, High
+From the classifier
+confidence
+number, 0 to 1
+Top-class probability
+breakdown
+object
+Per-class probabilities
+reportCount
+number
+Starts at 1; rises with each merged report
+status
+Reported, Verified, Scheduled, Fixed
+Fixed leaves the queue
+createdAt
+ISO timestamp
+Used for aging and display
+urgencyScore
+number, 0 to 100
+Final score, recomputed on load
+Base urgency
+Weights: Low = 1, Medium = 2, High = 3, for both severity and traffic.
+baseUrgency = \frac{0.6 \times severityWeight + 0.4 \times trafficWeight}{3} \times 100
+Final urgency
+finalUrgency = \min\big(100,\ baseUrgency + 5 \times (reportCount - 1) + daysOpen + rainBonus\big)
+The bonus values (5 per extra report, 1 per day open, rainBonus of 10) are starting values and can be tuned. They must be stated in the README.
+Pin colours
+Final urgency
+Pin colour
+75 to 100
+Red
+50 to 74
+Amber
+Below 50
+Green
+Worked example
+A Medium-severity pothole on a Medium-traffic road has a base score of 66.7. With four merged reports (+15), six days open (+6) and rain (+10), the sum is 97.7, so the pin is red and the modal lists each term.
+10. UX, Screens and User Flow
+The product is one page with a map as the main area, so a judge sees the whole story without navigating.
+Screens
+Area
+Contents
+Map (main)
+Leaflet map with severity-coloured pins and a rain toggle
+Report panel (side)
+Photo upload with preview, location control, traffic flow, Analyze Road Condition button, result card with confidence bar and breakdown
+Priority Queue (side)
+Ranked list of open hazards with score, defect type and report count
+Detail modal
+Original image, defect type, severity, confidence, breakdown, timestamp, status, and the score explanation
+Reporter flow
+1.  Open the app and choose Report a hazard.
+2.  Upload a road photo and see the preview.
+3.  Allow geolocation, or drop a pin on the map.
+4.  Select traffic flow: High, Medium or Low.
+5.  Press Analyze Road Condition and read the type, severity and confidence.
+6.  Submit; the pin appears, or merges into a nearby hazard with a notice.
+Design notes
+• Mobile first: the report panel becomes a bottom sheet on phones.
+• Pins use green, amber and red, with a text label so colour is never the only signal.
+• The modal ends with a plain-language line, for example: High severity, 4 reports, 6 days open, rain expected.
+11. Technical Architecture and Stack
+The MVP runs entirely in the browser, and only the optional Level 2 vision call needs a small server.
+[widget]
+The browser holds the screens, the four logic modules and localStorage, and calls Open-Meteo directly; the proxy exists only to keep the vision model's API key out of frontend code.
+Stack
+Layer
+Choice
+Reason
+Frontend
+React + Vite, or plain HTML and JavaScript
+Fast setup
+Styling
+Tailwind CSS
+Polished interface quickly
+Map
+Leaflet with OpenStreetMap tiles
+Free, no API key
+Storage
+localStorage
+No backend needed for the demo
+Rain data
+Open-Meteo
+Free, no API key
+Level 2 AI
+Gemini Flash or Groq Vision, through the proxy
+Real image analysis
+Hosting
+Netlify, Vercel or GitHub Pages
+Free HTTPS demo link, required for geolocation
+Folder structure
+roadrakshak-ai/
+  index.html
+  src/
+    App.jsx
+    components/   MapView, ReportForm, DetailModal, PriorityQueue
+    lib/          classifier, urgency, cluster, weather
+    data/         seedReports (8 to 12 samples)
+  public/samples/ demo road images
+  README.md
+12. Non-Functional Requirements, Risks and Assumptions
+The main risks are scope creep and a demo that fails live, so the plan favours one polished feature and offline-safe fallbacks.
+Non-functional requirements
+Area
+Requirement
+Responsiveness
+Usable on a 380 px phone and a desktop window
+Performance
+Map and queue stay smooth with up to 50 reports
+Reliability
+Data persists across refresh; GPS denial falls back to map pin
+Security
+No API key in frontend code; uploaded images stay in the user's browser
+Accessibility
+Colour paired with text labels; buttons reachable by keyboard
+Transparency
+Urgency formula and bonus values documented in the README
+Risks
+Risk
+Impact
+Mitigation
+Scope creep into portals, login, training
+MVP unfinished
+Keep the non-goals list; build in the order in section 13
+Geolocation fails on plain HTTP
+Location step breaks
+Test on the deployed HTTPS link; keep the map pin fallback
+Large base64 images fill localStorage
+Reports fail to save
+Resize images to a small width before saving
+Level 2 API fails or is rate-limited
+Bonus demo breaks
+Fall back to Level 1 and show a notice
+Judges question simulated AI
+Credibility loss
+State clearly that Level 1 is a simulation and show Level 2 if built
+Assumptions
+• The demo city is Nagpur, and seed coordinates are placed on or near real roads there.
+• Pins are coloured by final urgency band, not by base severity alone.
+• Bonus values (5 per report, 1 per day, 10 for rain) are tunable starting points.
+• Competing platform capabilities will be verified from official sources before appearing in slides.
+13. Build Plan and Acceptance Checklist
+Build the visible parts first, then the signature feature, then the README, so a working demo exists at every step.
+Build order
+1.  Map with 8 to 12 seed pins in green, amber and red.
+2.  Detail modal opened by pin click.
+3.  Report form: photo preview, geolocation or map pin, traffic flow.
+4.  Simulated classifier and the Analyze Road Condition button, with confidence bar and breakdown.
+5.  Base urgency score and pin colours.
+6.  Living Urgency Score: cluster merge, hazard aging, rain toggle.
+7.  Priority Queue and status field.
+8.  Optional Level 2 vision call through the proxy.
+9.  README, responsive polish and deployment.
+Deliverables
+• Working web application with a live demo link.
+• 8 to 12 seed reports.
+• README with setup steps, the AI approach, the urgency formula and the signature feature write-up.
+Acceptance checklist
+[ ] Map shows 8 to 12 colour-coded pins on load
+[ ] Pin click opens a modal with image, type, severity, confidence and timestamp
+[ ] Photo upload, location and traffic flow can be submitted on a phone
+[ ] Analyze Road Condition shows a confidence bar and per-class breakdown
+[ ] Same image always gives the same simulated result
+[ ] A report within 20 m merges into the existing hazard and raises its score
+[ ] Older hazards score higher than identical new ones
+[ ] Rain toggle raises scores
+[ ] Priority Queue ranks hazards by final urgency
+[ ] Modal explains the score term by term
+[ ] Data survives a page refresh
+[ ] Live HTTPS link works on mobile and desktop
+Appendix A. Starter Code
+These modules implement the core logic from sections 7 to 9; each is a drop-in file under src/lib/. They are untested starting points, so run each once before the demo.
+Setup
+npm create vite@latest roadrakshak-ai -- --template react
+cd roadrakshak-ai
+npm install leaflet
+npm run dev
+src/lib/urgency.js
+const W = { Low: 1, Medium: 2, High: 3 };
+
+export function computeUrgency(r, { rain = false, now = Date.now() } = {}) {
+  const base = ((W[r.severity] * 0.6 + W[r.trafficFlow] * 0.4) / 3) * 100;
+  const daysOpen = Math.max(0, Math.floor((now - new Date(r.createdAt)) / 86400000));
+  const cluster = (r.reportCount - 1) * 5;
+  const rainBonus = rain ? 10 : 0;
+  const score = Math.min(100, base + cluster + daysOpen + rainBonus);
+  return {
+    score: Math.round(score),
+    parts: { base: Math.round(base), cluster, daysOpen, rainBonus },
+  };
+}
+
+export const pinColor = (s) => (s >= 75 ? '#dc2626' : s >= 50 ? '#f59e0b' : '#16a34a');
+src/lib/cluster.js
+export function distanceM(a, b) {
+  const R = 6371000;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+// Returns the new list and whether the report merged into an existing hazard.
+export function addReport(reports, report) {
+  const match = reports.find((r) => r.status !== 'Fixed' && distanceM(r, report) < 20);
+  if (match) {
+    const updated = reports.map((r) =>
+      r.id === match.id ? { ...r, reportCount: r.reportCount + 1 } : r
+    );
+    return { reports: updated, merged: true, hazardId: match.id };
+  }
+  return { reports: [...reports, { ...report, reportCount: 1 }], merged: false, hazardId: report.id };
+}
+src/lib/classifier.js (Level 1, simulated)
+const TYPES = ['Pothole', 'Longitudinal Crack', 'Alligator/Transverse Crack', 'Surface Deterioration'];
+const SEVERITIES = ['Low', 'Medium', 'High'];
+
+function hash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function rng(seed) {
+  let s = seed;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// Same file name and size always give the same result.
+export function analyzeRoad(file) {
+  const rand = rng(hash(`${file.name}-${file.size}`));
+  const top = Math.floor(rand() * TYPES.length);
+  const confidence = 0.65 + rand() * 0.3;
+  const rest = TYPES.map((_, i) => (i === top ? 0 : rand() + 0.05));
+  const restSum = rest.reduce((a, b) => a + b, 0);
+  const breakdown = {};
+  TYPES.forEach((t, i) => {
+    breakdown[t] = +(i === top ? confidence : (rest[i] / restSum) * (1 - confidence)).toFixed(2);
+  });
+  return {
+    defectType: TYPES[top],
+    severity: SEVERITIES[Math.floor(rand() * SEVERITIES.length)],
+    confidence: +confidence.toFixed(2),
+    breakdown,
+  };
+}
+src/lib/weather.js
+export async function isRainExpected(lat, lng) {
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+      `&daily=precipitation_sum&forecast_days=1&timezone=auto`;
+    const data = await (await fetch(url)).json();
+    return (data.daily.precipitation_sum[0] ?? 0) >= 1;
+  } catch {
+    return false; // offline or API error: no rain bonus
+  }
+}
+Map setup with Leaflet
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { computeUrgency, pinColor } from './lib/urgency';
+
+const map = L.map('map').setView([21.1458, 79.0882], 13); // Nagpur
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+}).addTo(map);
+
+const layer = L.layerGroup().addTo(map);
+
+export function drawPins(reports, rain, onPinClick) {
+  layer.clearLayers();
+  reports
+    .filter((r) => r.status !== 'Fixed')
+    .forEach((r) => {
+      const { score } = computeUrgency(r, { rain });
+      L.circleMarker([r.lat, r.lng], {
+        radius: 10,
+        color: pinColor(score),
+        fillColor: pinColor(score),
+        fillOpacity: 0.8,
+      })
+        .addTo(layer)
+        .on('click', () => onPinClick(r));
+    });
+}
+src/data/seedReports.js (format)
+The two entries below show the format and use approximate coordinates; add 6 to 10 more so the map has 8 to 12 seed reports.
+export const seedReports = [
+  {
+    id: 's1',
+    imageURL: '/samples/pothole1.jpg',
+    lat: 21.1498, lng: 79.0806,
+    trafficFlow: 'High',
+    defectType: 'Pothole',
+    severity: 'High',
+    confidence: 0.87,
+    breakdown: { 'Pothole': 0.87, 'Longitudinal Crack': 0.04, 'Alligator/Transverse Crack': 0.05, 'Surface Deterioration': 0.04 },
+    reportCount: 3,
+    status: 'Reported',
+    createdAt: '2026-12-08T09:30:00+05:30',
+  },
+  {
+    id: 's2',
+    imageURL: '/samples/crack1.jpg',
+    lat: 21.1366, lng: 79.0654,
+    trafficFlow: 'Medium',
+    defectType: 'Longitudinal Crack',
+    severity: 'Medium',
+    confidence: 0.74,
+    breakdown: { 'Pothole': 0.10, 'Longitudinal Crack': 0.74, 'Alligator/Transverse Crack': 0.10, 'Surface Deterioration': 0.06 },
+    reportCount: 1,
+    status: 'Verified',
+    createdAt: '2026-12-12T17:10:00+05:30',
+  },
+];
+Persistence
+const KEY = 'roadrakshak.reports';
+export const loadReports = () => JSON.parse(localStorage.getItem(KEY) || 'null') ?? seedReports;
+export const saveReports = (r) => localStorage.setItem(KEY, JSON.stringify(r));
