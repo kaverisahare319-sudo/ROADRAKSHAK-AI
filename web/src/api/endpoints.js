@@ -18,22 +18,24 @@ function toQueryString(params = {}) {
   return qs ? `?${qs}` : '';
 }
 
-function isBackendOfflineError(err) {
+function isLocalDevBackendOffline(err) {
   return (
+    import.meta.env.DEV &&
     err instanceof ApiError &&
-    (err.status === 0 ||
-      ((err.status === 500 || err.status === 502 || err.status === 504) && err.code === 'API_ERROR'))
+    (err.status === 0 || err.isEmptyProxyError === true)
   );
 }
 
-async function withOfflineFallback(remoteFn, fallbackFn) {
+async function withDevFallback(remoteFn, fallbackFn) {
   if (IS_MOCK_MODE) {
     return fallbackFn();
   }
   try {
     return await remoteFn();
   } catch (err) {
-    if (isBackendOfflineError(err)) {
+    // Only fall back to local dev sample data when running Vite dev server locally
+    // without a reachable backend on :5000. In production builds, real errors surface.
+    if (isLocalDevBackendOffline(err)) {
       return fallbackFn();
     }
     throw err;
@@ -52,7 +54,7 @@ function haversineMeters(lat1, lng1, lat2, lng2) {
 }
 
 export async function fetchReports(params = {}) {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest(`/api/reports${toQueryString(params)}`),
     () => {
       let items = demoReports.map((r) => enrichDemoReport(r));
@@ -77,7 +79,7 @@ export async function fetchReports(params = {}) {
 }
 
 export async function fetchReportDetail(id) {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest(`/api/reports/${encodeURIComponent(id)}`),
     () => {
       const found = demoReports.find((r) => r.reportId === id) || demoReports[0];
@@ -92,7 +94,7 @@ export async function fetchReportDetail(id) {
 }
 
 export async function createReport(formData) {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest('/api/reports', {
         method: 'POST',
@@ -163,7 +165,12 @@ export async function createReport(formData) {
         updatedAt: createdAt,
       };
       const enriched = enrichDemoReport(raw);
-      demoReports.unshift({ ...raw, urgency: enriched.urgency, urgencyScore: enriched.urgencyScore, urgencyBreakdown: enriched.urgencyBreakdown });
+      demoReports.unshift({
+        ...raw,
+        urgency: enriched.urgency,
+        urgencyScore: enriched.urgencyScore,
+        urgencyBreakdown: enriched.urgencyBreakdown,
+      });
       demoHistory.set(reportId, [
         { _id: `${reportId}-h1`, status: 'Reported', timestamp: createdAt, note: 'Initial citizen hazard submission' },
       ]);
@@ -183,7 +190,7 @@ export async function createReport(formData) {
 }
 
 export async function updateReportStatus(id, status, note = '') {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest(`/api/reports/${encodeURIComponent(id)}/status`, {
         method: 'PATCH',
@@ -213,7 +220,7 @@ export async function updateReportStatus(id, status, note = '') {
 }
 
 export async function verifyRepair(id, formData) {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest(`/api/reports/${encodeURIComponent(id)}/verify-repair`, {
         method: 'POST',
@@ -256,7 +263,7 @@ export async function verifyRepair(id, formData) {
 }
 
 export async function detectFrame(formData) {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest('/api/detect/frame', {
         method: 'POST',
@@ -267,7 +274,7 @@ export async function detectFrame(formData) {
 }
 
 export async function detectVideo(formData, intervalSec = 2) {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest(`/api/detect/video${toQueryString({ intervalSec })}`, {
         method: 'POST',
@@ -282,7 +289,7 @@ export async function detectVideo(formData, intervalSec = 2) {
 }
 
 export async function fetchQueue(params = {}) {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest(`/api/queue${toQueryString(params)}`),
     () => {
       const overrideRain =
@@ -335,14 +342,14 @@ export async function fetchQueue(params = {}) {
 }
 
 export async function fetchStats() {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest('/api/stats'),
     () => buildDemoStats()
   );
 }
 
 export async function fetchHotspots(params = {}) {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest(`/api/hotspots${toQueryString(params)}`),
     () =>
       buildDemoHotspots({
@@ -353,7 +360,7 @@ export async function fetchHotspots(params = {}) {
 }
 
 export async function fetchWeather(lat, lng, override) {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest(`/api/weather${toQueryString({ lat, lng, override })}`),
     () => ({
       lat,
@@ -366,14 +373,14 @@ export async function fetchWeather(lat, lng, override) {
 }
 
 export async function getRainOverride() {
-  return withOfflineFallback(
+  return withDevFallback(
     () => apiRequest('/api/weather/override'),
     () => ({ rainOverride: demoState.rainOverride })
   );
 }
 
 export async function setRainOverride(enabled) {
-  return withOfflineFallback(
+  return withDevFallback(
     () =>
       apiRequest('/api/weather/override', {
         method: 'POST',

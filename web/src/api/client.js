@@ -1,4 +1,10 @@
-const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const isLocalHostApi = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(RAW_API_URL);
+const isBrowserLocalHost =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+const BASE = import.meta.env.PROD && isLocalHostApi && !isBrowserLocalHost ? '' : RAW_API_URL;
 export const IS_MOCK_MODE = String(import.meta.env.VITE_USE_MOCK || 'false').toLowerCase() === 'true';
 
 export function getApiBaseUrl() {
@@ -50,7 +56,7 @@ function mapFriendlyError(status, code, serverMessage, details) {
     return serverMessage || 'Invalid request input.';
   }
   if (status >= 500 && !serverMessage) {
-    return `Backend API server error (${status}). Ensure the API server (port 5000) and MongoDB are running.`;
+    return `Backend API server error (${status}). Ensure the API server and MongoDB are running and properly configured.`;
   }
   return serverMessage || `Request failed (${status})`;
 }
@@ -77,10 +83,13 @@ export async function apiRequest(path, options = {}) {
 
   if (!res.ok) {
     const errObj = data?.error || {};
+    const isEmptyProxyError = !data && (res.status === 500 || res.status === 502 || res.status === 504);
     const code = errObj.code || (res.status === 413 ? 'FILE_TOO_LARGE' : 'API_ERROR');
     const message = mapFriendlyError(res.status, code, errObj.message, errObj.details);
 
-    throw new ApiError(res.status, code, message, errObj.details || null);
+    const err = new ApiError(res.status, code, message, errObj.details || null);
+    err.isEmptyProxyError = isEmptyProxyError;
+    throw err;
   }
 
   return data;

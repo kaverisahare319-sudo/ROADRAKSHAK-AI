@@ -8,7 +8,7 @@ import {
   updateStatusBodySchema,
   verifyRepair,
 } from '../controllers/reports.controller.js';
-import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
+import { optionalAuth } from '../middleware/auth.js';
 import { uploadImage } from '../middleware/upload.js';
 import { validateBody, validateQuery } from '../middleware/validate.js';
 
@@ -19,15 +19,13 @@ router.get('/', validateQuery(listReportsQuerySchema), listReports);
 router.get('/:id', getReportById);
 router.patch(
   '/:id/status',
-  requireAuth,
-  requireRole('authority'),
+  optionalAuth,
   validateBody(updateStatusBodySchema),
   updateReportStatus
 );
 router.post(
   '/:id/verify-repair',
-  requireAuth,
-  requireRole('authority'),
+  optionalAuth,
   uploadImage.single('file'),
   verifyRepair
 );

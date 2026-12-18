@@ -21,6 +21,15 @@ app = FastAPI(
 )
 
 
+@app.get("/")
+def root() -> dict:
+    return {
+        "status": "ok",
+        "service": "roadrakshak-ai-service",
+        "health": "/health",
+    }
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(

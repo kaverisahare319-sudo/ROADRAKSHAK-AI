@@ -1,9 +1,11 @@
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import mongoose from 'mongoose';
 import sharp from 'sharp';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { MediaAsset } from '../models/MediaAsset.js';
 
 function extensionFromMime(mimetype) {
   if (mimetype === 'image/png') return 'png';
@@ -29,15 +31,50 @@ export async function saveReportImage(buffer, mimetype = 'image/jpeg') {
 
   await fs.writeFile(originalPath, buffer);
 
+  let thumbBuffer = buffer;
   try {
-    await sharp(buffer)
+    thumbBuffer = await sharp(buffer)
       .rotate()
       .resize(400, 300, { fit: 'cover', withoutEnlargement: true })
       .jpeg({ quality: 80 })
-      .toFile(thumbPath);
+      .toBuffer();
+    await fs.writeFile(thumbPath, thumbBuffer);
   } catch (err) {
     logger.warn({ err: err.message }, 'Thumbnail resize failed, copying original');
     await fs.writeFile(thumbPath, buffer);
+  }
+
+  // Persist uploaded media in MongoDB when connected so serverless instances
+  // (where /tmp is ephemeral and isolated) can serve and verify photos reliably.
+  if (mongoose.connection.readyState === 1) {
+    await MediaAsset.bulkWrite([
+      {
+        updateOne: {
+          filter: { key: `originals/${originalName}` },
+          update: {
+            $set: {
+              key: `originals/${originalName}`,
+              contentType: mimetype || 'image/jpeg',
+              data: buffer,
+            },
+          },
+          upsert: true,
+        },
+      },
+      {
+        updateOne: {
+          filter: { key: `thumbnails/${thumbName}` },
+          update: {
+            $set: {
+              key: `thumbnails/${thumbName}`,
+              contentType: 'image/jpeg',
+              data: thumbBuffer,
+            },
+          },
+          upsert: true,
+        },
+      },
+    ]);
   }
 
   return {
@@ -45,4 +82,33 @@ export async function saveReportImage(buffer, mimetype = 'image/jpeg') {
     thumbnailUrl: `/uploads/thumbnails/${thumbName}`,
     originalPath,
   };
+}
+
+export async function loadMediaBuffer(relativeUploadPath) {
+  const cleanRel = String(relativeUploadPath || '').replace(/^\/uploads\/?/, '').replace(/^\/+/, '');
+  if (!cleanRel) return null;
+
+  const primaryPath = path.resolve(env.uploadDir, cleanRel);
+  try {
+    return await fs.readFile(primaryPath);
+  } catch {
+    // Try bundled read-only uploads directory (e.g. seeded Nagpur images on Vercel)
+    const bundledPath = path.resolve(process.cwd(), 'uploads', cleanRel);
+    if (bundledPath !== primaryPath) {
+      try {
+        return await fs.readFile(bundledPath);
+      } catch {
+        // Fall through to MongoDB lookup
+      }
+    }
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    const asset = await MediaAsset.findOne({ key: cleanRel }).lean();
+    if (asset?.data) {
+      return Buffer.isBuffer(asset.data) ? asset.data : Buffer.from(asset.data.buffer || asset.data);
+    }
+  }
+
+  return null;
 }

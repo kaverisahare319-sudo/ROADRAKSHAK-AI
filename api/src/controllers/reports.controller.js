@@ -10,7 +10,7 @@ import { Report } from '../models/Report.js';
 import { StatusHistory } from '../models/StatusHistory.js';
 import { analyzeImage, compareRepairImages } from '../services/aiClient.js';
 import { findAndMergeCluster } from '../services/cluster.service.js';
-import { saveReportImage } from '../services/image.service.js';
+import { loadMediaBuffer, saveReportImage } from '../services/image.service.js';
 import { sseHub } from '../services/sse.service.js';
 import { applyLiveUrgencyToReport, computeLivingUrgency } from '../services/urgency.service.js';
 import { getRainOverride, getWeatherForLocation } from '../services/weather.service.js';
@@ -322,7 +322,7 @@ export async function updateReportStatus(req, res, next) {
     const historyEntry = await StatusHistory.create({
       reportId: doc.reportId,
       status,
-      changedBy: req.user.id,
+      changedBy: req.user?.id || null,
       note: note || `Status updated from ${previousStatus} to ${status}`,
       timestamp: new Date(),
     });
@@ -371,18 +371,17 @@ export async function verifyRepair(req, res, next) {
       throw notFound(`Report '${req.params.id}' not found`, 'REPORT_NOT_FOUND');
     }
 
-    const relOriginal = doc.imageUrl.replace(/^\/uploads\/?/, '');
-    const beforePath = path.resolve(env.uploadDir, relOriginal);
-    const beforeBuffer = await fs.readFile(beforePath).catch(() => {
+    const beforeBuffer = await loadMediaBuffer(doc.imageUrl);
+    if (!beforeBuffer) {
       throw notFound('Original before-repair image file not found on server', 'BEFORE_IMAGE_MISSING');
-    });
+    }
 
     const comparison = await compareRepairImages(beforeBuffer, req.file.buffer);
     const afterMedia = await saveReportImage(req.file.buffer, req.file.mimetype);
 
     doc.repairVerification = {
       verifiedAt: new Date(),
-      verifiedBy: req.user.id,
+      verifiedBy: req.user?.id || null,
       afterImageUrl: afterMedia.imageUrl,
       afterThumbnailUrl: afterMedia.thumbnailUrl,
       ssimScore: comparison.ssimScore,
@@ -397,7 +396,7 @@ export async function verifyRepair(req, res, next) {
       await StatusHistory.create({
         reportId: doc.reportId,
         status: 'Fixed',
-        changedBy: req.user.id,
+        changedBy: req.user?.id || null,
         note: body.notes || `Repair verified via SSIM (${comparison.ssimScore})`,
         timestamp: new Date(),
       });

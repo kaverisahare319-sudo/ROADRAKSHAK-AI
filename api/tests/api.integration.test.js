@@ -38,26 +38,44 @@ test('returns consistent Zod error envelope on invalid login input', async () =>
   assert.ok(Array.isArray(res.body.error.details));
 });
 
-test('enforces JWT role authorization on PATCH /api/reports/:id/status', async () => {
-  const noAuthRes = await request(app)
-    .patch('/api/reports/RR-NGP-1001/status')
-    .send({ status: 'Verified' });
-  assert.equal(noAuthRes.status, 401);
-  assert.equal(noAuthRes.body.error.code, 'UNAUTHORIZED');
+test('allows unauthenticated status update on PATCH /api/reports/:id/status without login', async () => {
+  const origFindOne = Report.findOne;
+  const origHistoryCreate = StatusHistory.create;
+  let recordedHistory = null;
 
-  const citizenToken = signAuthToken({
-    id: '507f1f77bcf86cd799439099',
-    email: 'citizen@roadrakshak.in',
-    role: 'citizen',
-    name: 'Citizen',
-  });
+  const mockDoc = {
+    reportId: 'RR-NGP-1001',
+    clusterId: 'CL-NGP-1001',
+    area: 'Sitabuldi',
+    status: 'Reported',
+    trafficFlow: 'High',
+    reportCount: 1,
+    location: { type: 'Point', coordinates: [79.0882, 21.1458] },
+    detection: { defectType: 'Pothole', severity: 'High', confidence: 0.9 },
+    urgency: { score: 85, rainFlag: false },
+    createdAt: new Date(Date.now() - 86400000),
+    async save() {
+      return this;
+    },
+  };
 
-  const citizenRes = await request(app)
-    .patch('/api/reports/RR-NGP-1001/status')
-    .set('Authorization', `Bearer ${citizenToken}`)
-    .send({ status: 'Verified' });
-  assert.equal(citizenRes.status, 403);
-  assert.equal(citizenRes.body.error.code, 'FORBIDDEN');
+  Report.findOne = async () => mockDoc;
+  StatusHistory.create = async (entry) => {
+    recordedHistory = entry;
+    return entry;
+  };
+
+  try {
+    const res = await request(app)
+      .patch('/api/reports/RR-NGP-1001/status')
+      .send({ status: 'Verified', note: 'Verified without login' });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.report.status, 'Verified');
+    assert.equal(recordedHistory.changedBy, null);
+  } finally {
+    Report.findOne = origFindOne;
+    StatusHistory.create = origHistoryCreate;
+  }
 });
 
 test('weather endpoint validates lat/lng and supports demo rain override toggle', async () => {
@@ -215,25 +233,7 @@ test('GET /api/queue, /api/stats, and /api/hotspots compute live urgency, stats,
   }
 });
 
-test('POST /api/reports/:id/verify-repair enforces authority role and records SSIM verification', async () => {
-  const citizenToken = signAuthToken({
-    id: '507f1f77bcf86cd799439099',
-    email: 'citizen@roadrakshak.in',
-    role: 'citizen',
-    name: 'Citizen',
-  });
-  const authorityToken = signAuthToken({
-    id: '507f1f77bcf86cd799439088',
-    email: 'authority@roadrakshak.in',
-    role: 'authority',
-    name: 'Authority',
-  });
-
-  const denied = await request(app)
-    .post('/api/reports/RR-NGP-1001/verify-repair')
-    .set('Authorization', `Bearer ${citizenToken}`);
-  assert.equal(denied.status, 403);
-
+test('POST /api/reports/:id/verify-repair works without login and records SSIM verification', async () => {
   const origFindOne = Report.findOne;
   const origReadFile = fs.readFile;
   const origFetch = globalThis.fetch;
@@ -285,7 +285,6 @@ test('POST /api/reports/:id/verify-repair enforces authority role and records SS
   try {
     const res = await request(app)
       .post('/api/reports/RR-T2-1/verify-repair')
-      .set('Authorization', `Bearer ${authorityToken}`)
       .field('markFixed', 'true')
       .field('notes', 'Cold-mix patch verified')
       .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), {

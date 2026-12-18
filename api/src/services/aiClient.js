@@ -116,6 +116,13 @@ async function callAiWithRetry(path, buildOptions) {
 }
 
 export async function analyzeImage(buffer, filename = 'frame.jpg', mimetype = 'image/jpeg', frameTimestamp = null) {
+  if (!env.aiServiceUrl) {
+    throw serviceUnavailable(
+      'AI detection service URL (AI_SERVICE_URL) is not configured.',
+      { reason: 'MISSING_AI_SERVICE_URL' },
+      'AI_SERVICE_UNAVAILABLE'
+    );
+  }
   const raw = await callAiWithRetry('/analyze', () => {
     const form = new FormData();
     form.append('file', new Blob([buffer], { type: mimetype }), filename);
@@ -129,6 +136,13 @@ export async function analyzeImage(buffer, filename = 'frame.jpg', mimetype = 'i
 }
 
 export async function analyzeVideo(buffer, filename = 'clip.mp4', mimetype = 'video/mp4', intervalSec = 2.0) {
+  if (!env.aiServiceUrl) {
+    throw serviceUnavailable(
+      'AI detection service URL (AI_SERVICE_URL) is not configured.',
+      { reason: 'MISSING_AI_SERVICE_URL' },
+      'AI_SERVICE_UNAVAILABLE'
+    );
+  }
   const raw = await callAiWithRetry(`/analyze-video?interval_sec=${encodeURIComponent(intervalSec)}`, () => {
     const form = new FormData();
     form.append('file', new Blob([buffer], { type: mimetype }), filename);
@@ -150,6 +164,13 @@ export async function analyzeVideo(buffer, filename = 'clip.mp4', mimetype = 'vi
 }
 
 export async function compareRepairImages(beforeBuffer, afterBuffer) {
+  if (!env.aiServiceUrl) {
+    throw serviceUnavailable(
+      'AI detection service URL (AI_SERVICE_URL) is not configured.',
+      { reason: 'MISSING_AI_SERVICE_URL' },
+      'AI_SERVICE_UNAVAILABLE'
+    );
+  }
   return callAiWithRetry('/compare-repair', () => {
     const form = new FormData();
     form.append('before_file', new Blob([beforeBuffer], { type: 'image/jpeg' }), 'before.jpg');
@@ -159,6 +180,9 @@ export async function compareRepairImages(beforeBuffer, afterBuffer) {
 }
 
 export async function getAiHealth() {
+  if (!env.aiServiceUrl) {
+    return { reachable: false, configured: false, error: 'AI_SERVICE_URL is not configured' };
+  }
   try {
     const res = await fetchWithTimeout(`${env.aiServiceUrl}/health`, { method: 'GET' }, 2500);
     if (!res.ok) return { reachable: false, status: res.status };

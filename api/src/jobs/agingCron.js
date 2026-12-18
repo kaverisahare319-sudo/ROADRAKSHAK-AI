@@ -54,13 +54,24 @@ export async function runDailyAgingPass(now = Date.now()) {
   return { scanned: openReports.length, updatedCount, escalations };
 }
 
+let scheduledTask = null;
+
 export function startAgingCron() {
+  if (process.env.VERCEL) {
+    logger.info('Skipping node-cron aging scheduler in Vercel serverless environment');
+    return null;
+  }
+
   if (!env.agingCronEnabled) {
     logger.info('Aging cron is disabled via AGING_CRON_ENABLED=false');
     return null;
   }
 
-  const task = cron.schedule(env.agingCronSchedule, async () => {
+  if (scheduledTask) {
+    return scheduledTask;
+  }
+
+  scheduledTask = cron.schedule(env.agingCronSchedule, async () => {
     try {
       await runDailyAgingPass();
     } catch (err) {
@@ -69,5 +80,5 @@ export function startAgingCron() {
   });
 
   logger.info({ schedule: env.agingCronSchedule }, 'Started daily hazard aging cron');
-  return task;
+  return scheduledTask;
 }
