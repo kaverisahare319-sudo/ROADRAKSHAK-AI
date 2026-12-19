@@ -1,7 +1,8 @@
 import { sseHub } from '../services/sse.service.js';
 
 export function streamEvents(req, res) {
-  res.setHeader('Content-Type', 'text/event-stream');
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');

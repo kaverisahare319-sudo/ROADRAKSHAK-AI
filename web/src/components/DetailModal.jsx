@@ -53,10 +53,10 @@ export default function DetailModal({ reportId, onClose, onUpdated }) {
     setImgError(false);
     try {
       const res = await fetchReportDetail(reportId);
-      setReport(res.report);
-      setHistory(res.history || []);
-      setNextStatus(res.report?.status || 'Reported');
-      setImgLoading(Boolean(res.report?.imageUrl));
+      setReport(res?.report || null);
+      setHistory(Array.isArray(res?.history) ? res.history : []);
+      setNextStatus(res?.report?.status || 'Reported');
+      setImgLoading(Boolean(res?.report?.imageUrl));
     } catch (err) {
       setError(err.message || 'Unable to load hazard details');
     } finally {
@@ -166,10 +166,10 @@ export default function DetailModal({ reportId, onClose, onUpdated }) {
     setUpdateError('');
     try {
       const res = await updateReportStatus(report.reportId, nextStatus, statusNote);
-      setReport(res.report);
+      if (res?.report) setReport(res.report);
       setStatusNote('');
       await load();
-      onUpdated?.(res.report);
+      onUpdated?.(res?.report);
     } catch (err) {
       setUpdateError(err.message || 'Status update failed');
     } finally {
@@ -191,11 +191,11 @@ export default function DetailModal({ reportId, onClose, onUpdated }) {
       fd.append('markFixed', String(markFixed));
       fd.append('notes', repairNotes.trim());
       const res = await verifyRepair(report.reportId, fd);
-      setReport(res.report);
+      if (res?.report) setReport(res.report);
       setAfterFile(null);
       setRepairNotes('');
       await load();
-      onUpdated?.(res.report);
+      onUpdated?.(res?.report);
     } catch (err) {
       setVerifyError(err.message || 'Repair verification failed');
     } finally {

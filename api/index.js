@@ -14,10 +14,11 @@ export { app };
 export default async function handler(req, res) {
   const pathname = (req.url || '/').split('?')[0];
   const isHealthCheck = pathname === '/api/health';
+  const isStreamRoute = pathname === '/api/stream';
   const isApiRoute = pathname === '/api' || pathname.startsWith('/api/');
   const isUploadRoute = pathname.startsWith('/uploads/');
 
-  if (isApiRoute || isUploadRoute) {
+  if ((isApiRoute && !isStreamRoute) || isUploadRoute) {
     try {
       await connectDB();
     } catch (err) {

@@ -36,9 +36,9 @@ export function useReports({ filters = {}, queueFilters = {} } = {}) {
         getRainOverride().catch(() => ({ rainOverride: false })),
         fetchHotspots({ minReports: 2, limit: 50 }).catch(() => ({ hotspots: [] })),
       ]);
-      setReports(repRes.data || []);
+      setReports(Array.isArray(repRes?.data) ? repRes.data : []);
       setRainOverrideState(Boolean(ovRes?.rainOverride));
-      setHotspots(hsRes?.hotspots || []);
+      setHotspots(Array.isArray(hsRes?.hotspots) ? hsRes.hotspots : []);
     } catch (err) {
       setReportsError(err.message || 'Failed to load road hazards');
     } finally {
@@ -57,7 +57,7 @@ export function useReports({ filters = {}, queueFilters = {} } = {}) {
           defectType: queueFilters.defectType || undefined,
           rainOverride: typeof overrideArg === 'boolean' ? overrideArg : rainOverride,
         });
-        setQueueItems(res.items || []);
+        setQueueItems(Array.isArray(res?.items) ? res.items : []);
       } catch (err) {
         setQueueError(err.message || 'Failed to load priority queue');
       } finally {

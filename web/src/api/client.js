@@ -79,7 +79,8 @@ export async function apiRequest(path, options = {}) {
   }
 
   const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+  const isJson = contentType.toLowerCase().includes('application/json');
+  const data = isJson ? await res.json().catch(() => null) : null;
 
   if (!res.ok) {
     const errObj = data?.error || {};
@@ -90,6 +91,14 @@ export async function apiRequest(path, options = {}) {
     const err = new ApiError(res.status, code, message, errObj.details || null);
     err.isEmptyProxyError = isEmptyProxyError;
     throw err;
+  }
+
+  if (!isJson || data === null) {
+    throw new ApiError(
+      res.status || 502,
+      'INVALID_API_RESPONSE',
+      `Expected JSON from API (${BASE || 'same-origin'}${path}), but received "${contentType || 'empty response'}".`
+    );
   }
 
   return data;

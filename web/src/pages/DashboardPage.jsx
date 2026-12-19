@@ -37,9 +37,9 @@ export default function DashboardPage({ sseConnected, sseAlerts, pushToast }) {
         fetchReports({ limit: 50 }),
         fetchHotspots({ minReports: 2, limit: 8 }).catch(() => ({ hotspots: [] })),
       ]);
-      setStats(statsRes);
-      setReports(repRes.data || []);
-      setHotspots(hsRes.hotspots || []);
+      setStats(statsRes && typeof statsRes === 'object' ? statsRes : null);
+      setReports(Array.isArray(repRes?.data) ? repRes.data : []);
+      setHotspots(Array.isArray(hsRes?.hotspots) ? hsRes.hotspots : []);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard');
     } finally {

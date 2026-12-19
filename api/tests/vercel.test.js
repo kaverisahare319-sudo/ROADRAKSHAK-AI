@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import test from 'node:test';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -155,5 +156,37 @@ test('GET /uploads/* and loadMediaBuffer fall back to MongoDB MediaAsset when fi
     } else {
       delete mongoose.connection.readyState;
     }
+  }
+});
+
+test('GET /api/stream returns text/event-stream headers and connected SSE event', async () => {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const { port } = server.address();
+    const result = await new Promise((resolve, reject) => {
+      const req = http.get(`http://127.0.0.1:${port}/api/stream`, (res) => {
+        let chunk = '';
+        res.on('data', (d) => {
+          chunk += d.toString();
+          if (chunk.includes('event: connected')) {
+            req.destroy();
+            resolve({ statusCode: res.statusCode, headers: res.headers, chunk });
+          }
+        });
+      });
+      req.on('error', reject);
+      setTimeout(() => {
+        req.destroy();
+        reject(new Error('SSE stream timed out'));
+      }, 3000);
+    });
+
+    assert.equal(result.statusCode, 200);
+    assert.ok(String(result.headers['content-type']).includes('text/event-stream'));
+    assert.ok(result.chunk.includes('event: connected'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
